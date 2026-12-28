@@ -1,0 +1,7 @@
+name: seven_threads_server
+description: Dart API and SQLite storage for Seven Threads.
+publish_to: none
+environment:
+  sdk: ^3.7.0
+dependencies:
+  sqlite3: ^2.9.4

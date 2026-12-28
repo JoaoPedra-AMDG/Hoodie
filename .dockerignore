@@ -1,0 +1,9 @@
+.git
+.dart_tool
+**/.dart_tool
+build
+.idea
+.env
+.env.*
+**/*.sqlite*
+server/data
