@@ -67,6 +67,14 @@ If the key is missing, the request fails, or the response cannot be rendered, th
 
 ## Deployment
 
+### Render
+
+The included `render.yaml` defines a Docker web service and a persistent disk. The Starter compute plan and disk incur hosting charges. Connect the private repository in Render and create a Blueprint from the `main` branch. Review the plan and costs before applying it.
+
+Supply `PARTICIPANT_CODES` as a JSON object and `ORGANIZER_CODE` as a separate value. Supply `OPENAI_API_KEY` if AI artwork is needed. Leave it empty to use pending descriptions. Render provides the public HTTPS URL after the service starts. Check `/api/health` on that URL after deployment.
+
+### Docker
+
 Build and run the included container with a persistent volume.
 
 ```sh
