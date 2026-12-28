@@ -6,9 +6,9 @@ A shared hoodie design notebook for Troy, Jude, Joao, Bella, Clara, Gianna and R
 
 - Name selection and a personal access code, remembered in the current browser tab.
 - Six recipient cards per participant, with live contribution counts.
-- Messages and image descriptions, including optional AI-generated SVG artwork and regeneration before submission.
+- Messages and image descriptions saved as written, with no AI service or API key.
 - Review and edit your own entries about other people.
-- A separate organizer view with per-recipient text exports and SVG downloads.
+- A separate organizer view with Copy all text and text downloads for each recipient. Previously saved SVGs remain available to download.
 - Automatic database migrations and seven seeded profiles on first startup.
 
 The server derives the author from the session and excludes the participant’s own recipient records from dashboard and entry responses. Each participant has a separate access code. Keep the organizer code separate from participant codes. A person who shares their code can give someone else access to their view.
@@ -52,26 +52,20 @@ Copy `.env.example` as a reference and set the values in the hosting environment
 | `ORGANIZER_CODE` | Separate code for the organizer view |
 | `DATABASE_PATH` | SQLite file path on a persistent volume |
 | `PORT` | HTTP port, default 8080 |
-| `OPENAI_API_KEY` | Optional OpenAI API key for artwork generation |
-| `OPENAI_MODEL` | Structured-output model, default `gpt-4.1-mini` |
 | `WEB_ROOT` | Optional path to the Flutter web build |
 | `DEV_ORIGIN` | Optional exact Flutter development origin |
 
 Sessions last 24 hours and are stored in SQLite. Browser tab session storage retains the participant token through reloads. Switching person clears it locally.
 
-## SVG generation
+## Copying contributions
 
-Set `OPENAI_API_KEY` on the server and choose a model that supports structured outputs. The server requests vector primitives through the Responses API and renders them into a standalone SVG. The contributor can preview and regenerate the illustration. Only server-generated drafts can be attached to an entry.
+Open Organizer, enter the organizer code and choose a hoodie recipient. Select **Copy all text** to copy that person's messages and image descriptions, including contributor names, for pasting elsewhere. **Download text** saves the same content as a text file. Participants can also copy text on the other people's entry pages.
 
-If the key is missing, the request fails, or the response cannot be rendered, the app allows the original description to be saved with pending status. The author can edit that entry and generate artwork later. Generation incurs the configured provider’s usage charges. Review the SVG with the printer before production, especially for embroidery.
+Image descriptions are stored for later design work. The app does not generate new SVGs or contact an AI service.
 
 ## Deployment
 
-### Render
-
-The included `render.yaml` defines a Docker web service and a persistent disk. The Starter compute plan and disk incur hosting charges. Connect the private repository in Render and create a Blueprint from the `main` branch. Review the plan and costs before applying it.
-
-Supply `PARTICIPANT_CODES` as a JSON object and `ORGANIZER_CODE` as a separate value. Supply `OPENAI_API_KEY` if AI artwork is needed. Leave it empty to use pending descriptions. Render provides the public HTTPS URL after the service starts. Check `/api/health` on that URL after deployment.
+No Render account is required. Run the server on your own computer or any server you already have. For devices on the same network, open `http://<computer-ip>:8080` while the server is running. Access from outside that network requires a reachable hosted server. Keep the SQLite file on persistent storage.
 
 ### Docker
 
@@ -99,4 +93,4 @@ dart analyze
 dart run test/integration_test.dart
 ```
 
-The API integration test uses an in-memory SQLite database and a test artwork generator. It checks all seven participant views, self-contribution prevention, message and image submission, counts, edits and organizer exports. It does not call the paid AI service. Flutter tests cover the mobile participant flow and both entry types. GitHub Actions runs these checks on pushes and pull requests.
+The API integration test checks all seven participant views, self-contribution prevention, message and image-description submission, counts, edits, organizer exports and file persistence. Flutter tests cover the mobile participant flow and both entry types. GitHub Actions runs these checks on pushes and pull requests.

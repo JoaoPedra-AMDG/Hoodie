@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:seven_threads_server/app.dart';
-import 'package:seven_threads_server/artwork.dart';
 
 Future<void> main() async {
   final env = Platform.environment;
@@ -33,10 +32,6 @@ Future<void> main() async {
     db,
     codes: codes,
     organizerCode: organizer,
-    artwork: ArtworkService(
-      apiKey: env['OPENAI_API_KEY'],
-      model: env['OPENAI_MODEL'] ?? 'gpt-4.1-mini',
-    ),
     webRoot: Directory(
       env['WEB_ROOT'] ?? '${serverRoot.parent.path}/build/web',
     ),
@@ -48,7 +43,6 @@ Future<void> main() async {
   );
   stdout.writeln('Seven Threads listening on port ${server.port}');
   await for (final request in server) {
-    // Requests may wait on illustration generation without blocking other requests.
     app.handle(request);
   }
 }

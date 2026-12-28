@@ -2,15 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:seven_threads_server/app.dart';
-import 'package:seven_threads_server/artwork.dart';
-
-class TestArtwork extends ArtworkService {
-  @override
-  Future<String?> generate(String description, String colour) async {
-    if (description == 'Unavailable') return null;
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="40" fill="$colour"/></svg>';
-  }
-}
 
 void check(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -26,7 +17,6 @@ Future<void> main() async {
     db,
     codes: {for (final id in ids) id: id},
     organizerCode: 'organizer-test',
-    artwork: TestArtwork(),
   );
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final subscription = server.listen(app.handle);
@@ -94,17 +84,7 @@ Future<void> main() async {
           'content': '  A memory from $author  ',
         },
       );
-      final draft = await call(
-        'POST',
-        '/artwork',
-        token: token,
-        data: {'recipient_id': recipient, 'content': 'A flower'},
-      );
-      check(
-        draft['status'] == 'generated' && draft['svg'] != null,
-        'Missing SVG',
-      );
-      await call(
+      final image = await call(
         'POST',
         '/contributions',
         token: token,
@@ -113,9 +93,9 @@ Future<void> main() async {
           'recipient_id': recipient,
           'entry_type': 'image',
           'content': 'A flower',
-          'draft_id': draft['draft_id'],
         },
       );
+      check(image['generation_status'] == 'pending', 'Image should be pending');
       await call(
         'PUT',
         '/contributions/${message['id']}',
@@ -177,13 +157,6 @@ Future<void> main() async {
           exported.every((p) => (p['entries'] as List).length == 2),
       'Export mismatch',
     );
-    final unavailable = await call(
-      'POST',
-      '/artwork',
-      token: tokens['troy'],
-      data: {'recipient_id': 'jude', 'content': 'Unavailable'},
-    );
-    check(unavailable['status'] == 'pending', 'Pending status missing');
     await call(
       'POST',
       '/contributions',
@@ -206,18 +179,8 @@ Future<void> main() async {
       ),
       'Pending description was not saved',
     );
-    final pending = ThreadsServer(
-      db,
-      codes: {},
-      organizerCode: '',
-      artwork: ArtworkService(),
-    );
-    check(
-      await pending.artwork.generate('Flower', '#EF4444') == null,
-      'Unavailable generation should be pending',
-    );
     stdout.writeln(
-      'Passed: seven views, filtering, counts, messages, SVG drafts, edits and organizer exports.',
+      'Passed: seven views, filtering, counts, messages, descriptions, edits and organizer exports.',
     );
   } finally {
     client.close(force: true);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'api.dart';
 import 'illustrations.dart';
@@ -34,9 +35,9 @@ class _ThreadsHomeState extends State<ThreadsHome> {
   Screen screen = Screen.welcome;
   List<Json> people = [], cards = [], entries = [], exports = [];
   String? token, organizerToken, selected, recipient, error;
-  bool busy = false, generating = false, generationTried = false;
+  bool busy = false;
   Json? editing;
-  String? entryType, draftId, svg;
+  String? entryType, svg;
   final name = TextEditingController(), code = TextEditingController();
   final content = TextEditingController(),
       organizerCode = TextEditingController();
@@ -176,52 +177,7 @@ class _ThreadsHomeState extends State<ThreadsHome> {
     entryType = entry?['entry_type'] as String?;
     content.text = entry?['content'] as String? ?? '';
     svg = entry?['generated_svg'] as String?;
-    draftId = null;
-    generationTried = false;
     go(Screen.compose);
-  }
-
-  Future<void> generate() async {
-    if (content.text.trim().isEmpty) {
-      setState(() {
-        error = 'Describe the image first.';
-      });
-      return;
-    }
-    setState(() {
-      generating = true;
-      error = null;
-    });
-    final description = content.text;
-    try {
-      final result = await api.request(
-        'POST',
-        '/artwork',
-        token: token,
-        data: {'recipient_id': recipient, 'content': description},
-      );
-      if (!mounted) return;
-      setState(() {
-        generationTried = true;
-        if (content.text == description) {
-          svg = result['svg'] as String?;
-          draftId = result['draft_id'] as String?;
-        }
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          error = e is ApiFailure ? e.message : 'Generation failed.';
-          generationTried = true;
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          generating = false;
-        });
-      }
-    }
   }
 
   Future<void> submit() async {
@@ -236,7 +192,6 @@ class _ThreadsHomeState extends State<ThreadsHome> {
         'recipient_id': recipient,
         'entry_type': entryType,
         'content': content.text,
-        if (draftId != null) 'draft_id': draftId,
       };
       await api.request(
         editing == null ? 'POST' : 'PUT',
@@ -693,6 +648,15 @@ class _ThreadsHomeState extends State<ThreadsHome> {
           label: const Text('Add Entry'),
         ),
       ),
+      if (entries.isNotEmpty)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => copyMessages(p['name'] as String, entries),
+            icon: const Icon(Icons.copy_rounded),
+            label: const Text('Copy all text'),
+          ),
+        ),
       const SizedBox(height: 20),
       if (entries.isEmpty)
         const Text('No contributions yet.', style: TextStyle(color: muted)),
@@ -823,8 +787,6 @@ class _ThreadsHomeState extends State<ThreadsHome> {
                         (_) => setState(() {
                           entryType = 'message';
                           svg = null;
-                          draftId = null;
-                          generationTried = false;
                           error = null;
                         }),
                   ),
@@ -836,8 +798,6 @@ class _ThreadsHomeState extends State<ThreadsHome> {
                         (_) => setState(() {
                           entryType = 'image';
                           svg = null;
-                          draftId = null;
-                          generationTried = false;
                           error = null;
                         }),
                   ),
@@ -854,8 +814,6 @@ class _ThreadsHomeState extends State<ThreadsHome> {
                 onChanged:
                     (_) => setState(() {
                       svg = null;
-                      draftId = null;
-                      generationTried = false;
                     }),
                 decoration: InputDecoration(
                   labelText:
@@ -885,34 +843,19 @@ class _ThreadsHomeState extends State<ThreadsHome> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                if (generationTried && svg == null)
+                if (svg == null)
                   const Padding(
                     padding: EdgeInsets.only(bottom: 12),
                     child: Text(
-                      'Artwork unavailable. You can submit the description as pending.',
+                      'The description will be saved for the organizer.',
                       style: TextStyle(color: muted),
                     ),
                   ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed: generating || busy ? null : generate,
-                    icon: const Icon(Icons.auto_awesome_outlined),
-                    label: Text(
-                      generating
-                          ? 'Generating…'
-                          : svg == null
-                          ? 'Generate SVG'
-                          : 'Regenerate SVG',
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
               ],
               Align(
                 alignment: Alignment.centerLeft,
                 child: FilledButton.icon(
-                  onPressed: busy || generating ? null : submit,
+                  onPressed: busy ? null : submit,
                   icon: const Icon(Icons.check_rounded),
                   label: Text(
                     editing == null ? 'Submit entry' : 'Save changes',
@@ -926,9 +869,8 @@ class _ThreadsHomeState extends State<ThreadsHome> {
     ];
   }
 
-  void exportMessages(Json p) {
-    final es = list(p['entries']);
-    final text = StringBuffer('${p['name']} — Seven Threads\n\n');
+  String formatMessages(String name, List<Json> es) {
+    final text = StringBuffer('$name — Seven Threads\n\n');
     for (final e in es) {
       text.writeln(
         '${e['entry_type'] == 'image' ? 'Image description' : 'Message'} · ${e['author_name']}',
@@ -936,9 +878,41 @@ class _ThreadsHomeState extends State<ThreadsHome> {
       text.writeln(e['content']);
       text.writeln();
     }
+    return text.toString();
+  }
+
+  Future<void> copyMessages(String name, List<Json> es) async {
+    final text = formatMessages(name, es);
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Text copied')));
+      }
+    } catch (_) {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder:
+            (context) => AlertDialog(
+              title: const Text('Copy text'),
+              content: SingleChildScrollView(child: SelectableText(text)),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+      );
+    }
+  }
+
+  void exportMessages(Json p) {
     saveFile(
       "${p['id']}-contributions.txt",
-      text.toString(),
+      formatMessages(p['name'] as String, list(p['entries'])),
       'text/plain;charset=utf-8',
     );
   }
@@ -994,13 +968,25 @@ class _ThreadsHomeState extends State<ThreadsHome> {
               }),
         ),
         const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            onPressed: () => exportMessages(p),
-            icon: const Icon(Icons.download_rounded),
-            label: const Text('Export contributions'),
-          ),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            FilledButton.icon(
+              onPressed:
+                  list(p['entries']).isEmpty
+                      ? null
+                      : () =>
+                          copyMessages(p['name'] as String, list(p['entries'])),
+              icon: const Icon(Icons.copy_rounded),
+              label: const Text('Copy all text'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => exportMessages(p),
+              icon: const Icon(Icons.download_rounded),
+              label: const Text('Download text'),
+            ),
+          ],
         ),
         const SizedBox(height: 16),
         if (list(p['entries']).isEmpty)

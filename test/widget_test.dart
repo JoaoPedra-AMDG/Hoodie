@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seven_threads/api.dart';
 import 'package:seven_threads/main.dart';
@@ -111,6 +112,18 @@ void main() {
   ) async {
     writeToken(null);
     addTearDown(() => writeToken(null));
+    String? copied;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
     final api = FakeApi();
     await tester.pumpWidget(SevenThreads(api: api));
     await tester.pumpAndSettle();
@@ -141,14 +154,17 @@ void main() {
     await tester.tap(find.text('Image description'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'A sunflower');
-    await tester.ensureVisible(find.text('Generate SVG'));
-    await tester.tap(find.text('Generate SVG'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Artwork unavailable'), findsOneWidget);
+    expect(find.textContaining('saved for the organizer'), findsOneWidget);
     await tester.ensureVisible(find.text('Submit entry'));
     await tester.tap(find.text('Submit entry'));
     await tester.pumpAndSettle();
     expect(find.text('Artwork pending'), findsOneWidget);
+    await tester.ensureVisible(find.text('Copy all text'));
+    await tester.tap(find.text('Copy all text'));
+    await tester.pumpAndSettle();
+    expect(copied, contains('Jude'));
+    expect(copied, contains('You make everyone welcome.'));
+    expect(copied, contains('A sunflower'));
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
     expect(find.text('2 contributions'), findsOneWidget);

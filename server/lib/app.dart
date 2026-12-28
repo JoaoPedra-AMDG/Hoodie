@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:sqlite3/sqlite3.dart';
-import 'artwork.dart';
 
 class ApiError implements Exception {
   final int status;
@@ -14,14 +13,12 @@ class ThreadsServer {
   final Database db;
   final Map<String, String> codes;
   final String organizerCode;
-  final ArtworkService artwork;
   final Directory? webRoot;
   final String? devOrigin;
   ThreadsServer(
     this.db, {
     required this.codes,
     required this.organizerCode,
-    required this.artwork,
     this.webRoot,
     this.devOrigin,
   });
@@ -218,29 +215,6 @@ class ThreadsServer {
             recipient,
           ).map((e) => {...e, 'is_mine': e['author_id'] == who}).toList(),
         );
-      } else if (path == '/api/artwork' && method == 'POST') {
-        final who = session(req, 'participant')['person_id'] as String;
-        final data = await body(req);
-        final recipient = recipientOf(data, who);
-        final description = contentOf(data);
-        final svg = await artwork.generate(
-          description,
-          person(recipient)!['colour'] as String,
-        );
-        if (svg == null) {
-          send({'status': 'pending'});
-        } else {
-          final draft = id();
-          db.execute('INSERT INTO artwork_drafts VALUES (?, ?, ?, ?, ?, ?)', [
-            draft,
-            who,
-            recipient,
-            description,
-            svg,
-            now(),
-          ]);
-          send({'status': 'generated', 'draft_id': draft, 'svg': svg});
-        }
       } else if ((path == '/api/contributions' && method == 'POST') ||
           (RegExp(r'^/api/contributions/[^/]+$').hasMatch(path) &&
               method == 'PUT')) {
@@ -269,17 +243,7 @@ class ThreadsServer {
         String? svg;
         var status = type == 'message' ? 'not_applicable' : 'pending';
         if (type == 'image') {
-          if (data['draft_id'] is String) {
-            final drafts = db.select(
-              'SELECT svg FROM artwork_drafts WHERE id = ? AND author_id = ? AND recipient_id = ? AND description = ?',
-              [data['draft_id'], who, recipient, content],
-            );
-            if (drafts.isEmpty) {
-              throw ApiError(400, 'Generate the artwork again.');
-            }
-            svg = drafts.first['svg'] as String;
-            status = 'generated';
-          } else if (previous != null && previous['content'] == content) {
+          if (previous != null && previous['content'] == content) {
             svg = previous['generated_svg'] as String?;
             status = previous['generation_status'] as String;
           }
@@ -304,12 +268,6 @@ class ThreadsServer {
               timestamp,
               timestamp,
             ],
-          );
-        }
-        if (data['draft_id'] is String && svg != null) {
-          db.execute(
-            'DELETE FROM artwork_drafts WHERE id = ? AND author_id = ?',
-            [data['draft_id'], who],
           );
         }
         send({'id': entryId, 'generation_status': status}, editing ? 200 : 201);
