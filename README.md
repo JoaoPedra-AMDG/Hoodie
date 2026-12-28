@@ -82,6 +82,24 @@ Set the environment values in `.env` before running the command. Serve the appli
 
 For a non-container deployment, build Flutter as above, install the server dependencies, set the environment variables, and run `dart run bin/server.dart` from `server`. Keep the built `build/web` directory alongside `server`, or set `WEB_ROOT`.
 
+## Cloudflare Pages and Supabase handoff
+
+**Status — not published.** The Flutter app currently calls the Dart server in `server/`, which uses SQLite. Cloudflare Pages serves the Flutter web files and does not run that server. The hosted Supabase project has the seven profiles and an empty contributions table, but the Flutter app is not connected to it. Supabase also reported that the tables lack row-level protection. Do not enter real contributions or publish the app until the hosted data-access work is complete.
+
+- [Seven Threads Supabase project](https://supabase.com/dashboard/project/gwfawoxshnkisltqldjb)
+- [Applied schema migration](supabase/migrations/20261228211401_seven_threads_schema.sql)
+
+### Remaining work
+
+1. **Complete the hosted backend.** A developer needs to connect the app to Supabase and implement the participant and organizer flows, including private recipient views and access-code handling. The existing Dart server provides the expected behavior. Keep organizer exports separate from participant views. See the [Supabase Data API documentation](https://supabase.com/docs/guides/api) and [migration guide](https://supabase.com/docs/guides/deployment/database-migrations).
+2. **Update the Flutter client.** Replace the local `/api` dependency in `lib/api.dart` with the hosted integration. Preserve message wording, image descriptions, editing, counts and Copy all text.
+3. **Verify the hosted flow.** Test all seven participants with sample entries. Each should see only the other six people and none of their own hoodie contributions. Check that organizer copy and download include the selected recipient’s text and that edits persist after a reload.
+4. **Build the web release.** Run `flutter pub get --enforce-lockfile` and `flutter build web --release --no-web-resources-cdn`. The output is `build/web`. See [Flutter web deployment](https://docs.flutter.dev/deployment/web).
+5. **Publish to Cloudflare Pages.** Once the hosted flow passes, connect the private repository using the [Pages Git integration guide](https://developers.cloudflare.com/pages/get-started/git-integration/), or upload the prebuilt `build/web` directory using [Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/). For automated builds, see [Pages build configuration](https://developers.cloudflare.com/pages/configuration/build-configuration/). The Flutter SDK must be available to the build environment.
+6. **Share the deployed HTTPS URL.** Verify the published site with sample contributions from two devices before sharing it with the group.
+
+No AI service is required. The local SQLite setup above remains available for development.
+
 ## Checks
 
 ```sh
