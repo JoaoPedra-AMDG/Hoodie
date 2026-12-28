@@ -95,7 +95,7 @@ Cloudflare Pages can serve the Flutter web build. The Dart API needs a separate 
 
 ### PostgreSQL test
 
-The GitHub Actions PostgreSQL job applies the migrations to a disposable database and runs the API integration test. To run it locally, use a fresh disposable PostgreSQL database with the migrations applied, set `TEST_DATABASE_URL`, then run `dart run test/integration_test.dart` from `server`. The test writes sample contributions and sessions. Do not point it at the hosted project.
+GitHub Actions checks SQL conversion and timestamp handling. For an end-to-end PostgreSQL test, use a fresh disposable PostgreSQL database with the migrations applied, set `TEST_DATABASE_URL`, then run `dart run test/integration_test.dart` from `server`. The test writes sample contributions and sessions. Do not point it at the hosted project.
 
 ## Checks
 

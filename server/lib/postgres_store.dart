@@ -6,7 +6,7 @@ class PostgresStore implements ThreadsStore {
   final Pool pool;
   PostgresStore(String url) : pool = Pool.withUrl(url);
 
-  String statement(String sql) {
+  static String statement(String sql) {
     var index = 0;
     return sql
         .replaceAllMapped(RegExp(r'\?'), (_) => '\$${++index}')
@@ -19,7 +19,7 @@ class PostgresStore implements ThreadsStore {
         );
   }
 
-  List<Object?> parameters(String sql, List<Object?> args) {
+  static List<Object?> parameters(String sql, List<Object?> args) {
     final values = List<Object?>.from(args);
     if (sql.startsWith('INSERT INTO contributions')) {
       values[7] = DateTime.parse(values[7] as String);

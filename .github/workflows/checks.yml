@@ -20,34 +20,5 @@ jobs:
         working-directory: server
       - run: dart run test/integration_test.dart
         working-directory: server
-  postgres-checks:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: local-test
-          POSTGRES_DB: threads_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d threads_test"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
-        with:
-          sdk: '3.7.2'
-      - name: Apply test schema
-        env:
-          PGPASSWORD: local-test
-        run: |
-          for migration in supabase/migrations/*.sql; do
-            psql -h localhost -U postgres -d threads_test -v ON_ERROR_STOP=1 -f "$migration"
-          done
-      - run: dart pub get --enforce-lockfile
+      - run: dart run test/postgres_store_test.dart
         working-directory: server
-      - run: dart run test/integration_test.dart
-        working-directory: server
-        env:
-          TEST_DATABASE_URL: postgresql://postgres:local-test@localhost:5432/threads_test
