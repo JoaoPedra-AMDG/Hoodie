@@ -1,6 +1,6 @@
 # Seven Threads
 
-A shared hoodie design notebook for Troy, Jude, Joao, Bella, Clara, Gianna and Rosa. The web client is Flutter and Dart. A Dart HTTP server serves the production web build and stores contributions in SQLite.
+A shared hoodie design notebook for Troy, Jude, Joao, Bella, Clara, Gianna and Rosa. The web client is Flutter and Dart. A Dart HTTP server serves the web build and stores contributions in SQLite or PostgreSQL.
 
 ## Features
 
@@ -50,12 +50,13 @@ Copy `.env.example` as a reference and set the values in the hosting environment
 | --- | --- |
 | `PARTICIPANT_CODES` | JSON object mapping the seven lowercase IDs to access codes |
 | `ORGANIZER_CODE` | Separate code for the organizer view |
-| `DATABASE_PATH` | SQLite file path on a persistent volume |
+| `DATABASE_PATH` | SQLite file path on a persistent volume when `DATABASE_URL` is unset |
+| `DATABASE_URL` | Optional PostgreSQL connection string, supplied to the server environment |
 | `PORT` | HTTP port, default 8080 |
 | `WEB_ROOT` | Optional path to the Flutter web build |
 | `DEV_ORIGIN` | Optional exact Flutter development origin |
 
-Sessions last 24 hours and are stored in SQLite. Browser tab session storage retains the participant token through reloads. Switching person clears it locally.
+Sessions last 24 hours and are stored in the selected database. Browser tab session storage retains the participant token through reloads. Switching person clears it locally.
 
 ## Copying contributions
 
@@ -82,23 +83,19 @@ Set the environment values in `.env` before running the command. Serve the appli
 
 For a non-container deployment, build Flutter as above, install the server dependencies, set the environment variables, and run `dart run bin/server.dart` from `server`. Keep the built `build/web` directory alongside `server`, or set `WEB_ROOT`.
 
-## Cloudflare Pages and Supabase handoff
+## Supabase and Cloudflare Pages
 
-**Status — not published.** The Flutter app currently calls the Dart server in `server/`, which uses SQLite. Cloudflare Pages serves the Flutter web files and does not run that server. The hosted Supabase project has the seven profiles and an empty contributions table, but the Flutter app is not connected to it. Supabase also reported that the tables lack row-level protection. Do not enter real contributions or publish the app until the hosted data-access work is complete.
+The [Seven Threads Supabase project](https://supabase.com/dashboard/project/gwfawoxshnkisltqldjb) has the initial [schema migration](supabase/migrations/20261228211401_seven_threads_schema.sql). The [session migration](supabase/migrations/20261228214316_session_storage.sql) is included in the repository and has not been applied to the hosted project.
 
-- [Seven Threads Supabase project](https://supabase.com/dashboard/project/gwfawoxshnkisltqldjb)
-- [Applied schema migration](supabase/migrations/20261228211401_seven_threads_schema.sql)
+The Dart server can use PostgreSQL when `DATABASE_URL` is set. Apply the migrations to the target database in filename order, skipping migrations already applied. Follow the [Supabase migration guide](https://supabase.com/docs/guides/deployment/database-migrations). Set the database connection string and participant and organizer codes in the server environment. No AI API key is required.
 
-### Remaining work
+Cloudflare Pages can serve the Flutter web build. The Dart API needs a separate hosting runtime. Build the frontend with `--dart-define=API_BASE=https://YOUR-API-HOST` and publish `build/web` using [Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/). Alternatively, the Dart server can serve the build on the same origin. See [Flutter web deployment](https://docs.flutter.dev/deployment/web).
 
-1. **Complete the hosted backend.** A developer needs to connect the app to Supabase and implement the participant and organizer flows, including private recipient views and access-code handling. The existing Dart server provides the expected behavior. Keep organizer exports separate from participant views. See the [Supabase Data API documentation](https://supabase.com/docs/guides/api) and [migration guide](https://supabase.com/docs/guides/deployment/database-migrations).
-2. **Update the Flutter client.** Replace the local `/api` dependency in `lib/api.dart` with the hosted integration. Preserve message wording, image descriptions, editing, counts and Copy all text.
-3. **Verify the hosted flow.** Test all seven participants with sample entries. Each should see only the other six people and none of their own hoodie contributions. Check that organizer copy and download include the selected recipient’s text and that edits persist after a reload.
-4. **Build the web release.** Run `flutter pub get --enforce-lockfile` and `flutter build web --release --no-web-resources-cdn`. The output is `build/web`. See [Flutter web deployment](https://docs.flutter.dev/deployment/web).
-5. **Publish to Cloudflare Pages.** Once the hosted flow passes, connect the private repository using the [Pages Git integration guide](https://developers.cloudflare.com/pages/get-started/git-integration/), or upload the prebuilt `build/web` directory using [Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/). For automated builds, see [Pages build configuration](https://developers.cloudflare.com/pages/configuration/build-configuration/). The Flutter SDK must be available to the build environment.
-6. **Share the deployed HTTPS URL.** Verify the published site with sample contributions from two devices before sharing it with the group.
+**Hosted status** — The API has not been connected to the hosted database or published. The hosted project previously reported a data-access protection warning. Resolve that warning and verify the hosted participant and organizer flows before collecting real contributions.
 
-No AI service is required. The local SQLite setup above remains available for development.
+### PostgreSQL test
+
+The GitHub Actions PostgreSQL job applies the migrations to a disposable database and runs the API integration test. To run it locally, use a fresh disposable PostgreSQL database with the migrations applied, set `TEST_DATABASE_URL`, then run `dart run test/integration_test.dart` from `server`. The test writes sample contributions and sessions. Do not point it at the hosted project.
 
 ## Checks
 

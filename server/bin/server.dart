@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:seven_threads_server/app.dart';
+import 'package:seven_threads_server/postgres_store.dart';
+import 'package:seven_threads_server/store.dart';
 
 Future<void> main() async {
   final env = Platform.environment;
@@ -23,13 +25,24 @@ Future<void> main() async {
     exitCode = 1;
     return;
   }
-  final dbFile = File(env['DATABASE_PATH'] ?? 'data/seven_threads.sqlite');
-  dbFile.parent.createSync(recursive: true);
-  final db = sqlite3.open(dbFile.path);
   final serverRoot = File.fromUri(Platform.script).parent.parent;
-  ThreadsServer.migrate(db, Directory('${serverRoot.path}/migrations'));
-  final app = ThreadsServer(
-    db,
+  final ThreadsStore store;
+  final databaseUrl = env['DATABASE_URL'];
+  if (databaseUrl != null && databaseUrl.isNotEmpty) {
+    store = PostgresStore(databaseUrl);
+    await store.select('SELECT 1');
+    await store.select('SELECT * FROM people LIMIT 0');
+    await store.select('SELECT * FROM contributions LIMIT 0');
+    await store.select('SELECT * FROM sessions LIMIT 0');
+  } else {
+    final dbFile = File(env['DATABASE_PATH'] ?? 'data/seven_threads.sqlite');
+    dbFile.parent.createSync(recursive: true);
+    final db = sqlite3.open(dbFile.path);
+    ThreadsServer.migrate(db, Directory('${serverRoot.path}/migrations'));
+    store = SqliteStore(db);
+  }
+  final app = ThreadsServer.withStore(
+    store,
     codes: codes,
     organizerCode: organizer,
     webRoot: Directory(

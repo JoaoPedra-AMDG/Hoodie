@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:seven_threads_server/app.dart';
+import 'package:seven_threads_server/postgres_store.dart';
+import 'package:seven_threads_server/store.dart';
 
 void check(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -13,8 +15,20 @@ Future<void> main() async {
   ThreadsServer.migrate(db, Directory('${root.path}/migrations'));
   ThreadsServer.migrate(db, Directory('${root.path}/migrations'));
   final ids = ['troy', 'jude', 'joao', 'bella', 'clara', 'gianna', 'rosa'];
-  final app = ThreadsServer(
-    db,
+  final testUrl = Platform.environment['TEST_DATABASE_URL'];
+  final ThreadsStore store;
+  if (testUrl != null && testUrl.isNotEmpty) {
+    db.dispose();
+    store = PostgresStore(testUrl);
+    final counts = await store.select(
+      'SELECT COUNT(*) AS total FROM contributions',
+    );
+    check(counts.first['total'] == 0, 'Use a fresh disposable test database.');
+  } else {
+    store = SqliteStore(db);
+  }
+  final app = ThreadsServer.withStore(
+    store,
     codes: {for (final id in ids) id: id},
     organizerCode: 'organizer-test',
   );
@@ -186,7 +200,7 @@ Future<void> main() async {
     client.close(force: true);
     await subscription.cancel();
     await server.close(force: true);
-    db.dispose();
+    await store.close();
   }
   final directory = Directory.systemTemp.createTempSync('seven-threads-test-');
   try {

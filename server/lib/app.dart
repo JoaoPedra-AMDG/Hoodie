@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:sqlite3/sqlite3.dart';
+import 'store.dart';
 
 class ApiError implements Exception {
   final int status;
@@ -10,12 +11,20 @@ class ApiError implements Exception {
 }
 
 class ThreadsServer {
-  final Database db;
+  final ThreadsStore db;
   final Map<String, String> codes;
   final String organizerCode;
   final Directory? webRoot;
   final String? devOrigin;
   ThreadsServer(
+    Database database, {
+    required this.codes,
+    required this.organizerCode,
+    this.webRoot,
+    this.devOrigin,
+  }) : db = SqliteStore(database);
+
+  ThreadsServer.withStore(
     this.db, {
     required this.codes,
     required this.organizerCode,
@@ -58,26 +67,31 @@ class ThreadsServer {
         (_) => Random.secure().nextInt(256),
       ).map((n) => n.toRadixString(16).padLeft(2, '0')).join();
   String now() => DateTime.now().toUtc().toIso8601String();
-  Map<String, dynamic> row(Row r) => Map<String, dynamic>.from(r);
-  Map<String, dynamic>? person(String id) {
-    final rows = db.select('SELECT * FROM people WHERE id = ?', [id]);
-    return rows.isEmpty ? null : row(rows.first);
+  String contributionId() {
+    final value = id().substring(0, 32);
+    return '${value.substring(0, 8)}-${value.substring(8, 12)}-'
+        '${value.substring(12, 16)}-${value.substring(16, 20)}-${value.substring(20)}';
   }
 
-  Map<String, dynamic> session(HttpRequest req, String role) {
+  Future<Map<String, dynamic>?> person(String id) async {
+    final rows = await db.select('SELECT * FROM people WHERE id = ?', [id]);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<Map<String, dynamic>> session(HttpRequest req, String role) async {
     final header = req.headers.value(HttpHeaders.authorizationHeader) ?? '';
     final token = header.startsWith('Bearer ') ? header.substring(7) : '';
-    final rows = db.select(
+    final rows = await db.select(
       'SELECT * FROM sessions WHERE token = ? AND role = ? AND expires_at > ?',
       [token, role, now()],
     );
     if (rows.isEmpty) throw ApiError(401, 'Please sign in again.');
-    return row(rows.first);
+    return rows.first;
   }
 
-  String newSession(String? personId, String role) {
+  Future<String> newSession(String? personId, String role) async {
     final token = id();
-    db.execute('INSERT INTO sessions VALUES (?, ?, ?, ?)', [
+    await db.execute('INSERT INTO sessions VALUES (?, ?, ?, ?)', [
       token,
       personId,
       role,
@@ -107,28 +121,24 @@ class ThreadsServer {
     return value;
   }
 
-  String recipientOf(Map<String, dynamic> data, String author) {
+  Future<String> recipientOf(Map<String, dynamic> data, String author) async {
     final recipient = data['recipient_id'];
     if (recipient is! String ||
         recipient == author ||
-        person(recipient) == null) {
+        await person(recipient) == null) {
       throw ApiError(400, 'Choose another person.');
     }
     return recipient;
   }
 
-  List<Map<String, dynamic>> entries(String recipient) =>
-      db
-          .select(
-            '''
+  Future<List<Map<String, dynamic>>> entries(String recipient) => db.select(
+    '''
     SELECT c.*, p.name AS author_name FROM contributions c
     JOIN people p ON p.id = c.author_id WHERE c.recipient_id = ?
     ORDER BY c.created_at DESC, c.id DESC
   ''',
-            [recipient],
-          )
-          .map(row)
-          .toList();
+    [recipient],
+  );
 
   Future<void> handle(HttpRequest req) async {
     final res = req.response;
@@ -158,84 +168,77 @@ class ThreadsServer {
       } else if (!path.startsWith('/api/')) {
         await serveFile(req);
       } else if (path == '/api/health' && method == 'GET') {
-        db.select('SELECT 1');
+        await db.select('SELECT 1');
         send({'status': 'ok'});
       } else if (path == '/api/people' && method == 'GET') {
-        send(
-          db.select('SELECT * FROM people ORDER BY rowid').map(row).toList(),
-        );
+        send(await db.select('SELECT * FROM people ORDER BY name'));
       } else if (path == '/api/session' && method == 'POST') {
         final data = await body(req);
         final who = data['person_id'];
         if (who is! String ||
-            person(who) == null ||
+            await person(who) == null ||
             codes[who] == null ||
             codes[who] != data['code']) {
           throw ApiError(401, 'Check your name and access code.');
         }
-        send({'token': newSession(who, 'participant')});
+        send({'token': await newSession(who, 'participant')});
       } else if (path == '/api/organizer/session' && method == 'POST') {
         final data = await body(req);
         if (data['code'] != organizerCode) {
           throw ApiError(401, 'Check the organizer code.');
         }
-        send({'token': newSession(null, 'organizer')});
+        send({'token': await newSession(null, 'organizer')});
       } else if (path == '/api/organizer/export' && method == 'GET') {
-        session(req, 'organizer');
-        final people = db
-            .select('SELECT * FROM people ORDER BY rowid')
-            .map(row);
-        send(
-          people
-              .map((p) => {...p, 'entries': entries(p['id'] as String)})
-              .toList(),
-        );
+        await session(req, 'organizer');
+        final people = await db.select('SELECT * FROM people ORDER BY name');
+        final grouped = <Map<String, dynamic>>[];
+        for (final p in people) {
+          grouped.add({...p, 'entries': await entries(p['id'] as String)});
+        }
+        send(grouped);
       } else if (path == '/api/dashboard' && method == 'GET') {
-        final who = session(req, 'participant')['person_id'] as String;
+        final who = (await session(req, 'participant'))['person_id'] as String;
         send(
-          db
-              .select(
-                '''SELECT p.*, COUNT(c.id) AS contribution_count FROM people p
+          await db.select(
+            '''SELECT p.*, COUNT(c.id) AS contribution_count FROM people p
           LEFT JOIN contributions c ON c.recipient_id = p.id
-          WHERE p.id <> ? GROUP BY p.id ORDER BY p.rowid''',
-                [who],
-              )
-              .map(row)
-              .toList(),
+          WHERE p.id <> ? GROUP BY p.id ORDER BY p.name''',
+            [who],
+          ),
         );
       } else if (RegExp(r'^/api/people/[^/]+/entries$').hasMatch(path) &&
           method == 'GET') {
-        final who = session(req, 'participant')['person_id'] as String;
+        final who = (await session(req, 'participant'))['person_id'] as String;
         final recipient = path.split('/')[3];
-        if (recipient == who || person(recipient) == null) {
+        if (recipient == who || await person(recipient) == null) {
           throw ApiError(404, 'Person not found.');
         }
         send(
-          entries(
+          (await entries(
             recipient,
-          ).map((e) => {...e, 'is_mine': e['author_id'] == who}).toList(),
+          )).map((e) => {...e, 'is_mine': e['author_id'] == who}).toList(),
         );
       } else if ((path == '/api/contributions' && method == 'POST') ||
           (RegExp(r'^/api/contributions/[^/]+$').hasMatch(path) &&
               method == 'PUT')) {
-        final who = session(req, 'participant')['person_id'] as String;
+        final who = (await session(req, 'participant'))['person_id'] as String;
         final data = await body(req);
-        final recipient = recipientOf(data, who);
+        final recipient = await recipientOf(data, who);
         final content = contentOf(data);
         final type = data['entry_type'];
         if (type != 'message' && type != 'image') {
           throw ApiError(400, 'Choose an entry type.');
         }
         final editing = method == 'PUT';
-        final entryId = editing ? path.split('/').last : id();
+        final entryId = editing ? path.split('/').last : contributionId();
         Map<String, dynamic>? previous;
         if (editing) {
-          final rows = db.select(
+          final rows = await db.select(
             'SELECT * FROM contributions WHERE id = ? AND author_id = ? AND recipient_id = ?',
             [entryId, who, recipient],
           );
           if (rows.isEmpty) throw ApiError(404, 'Entry not found.');
-          previous = row(rows.first);
+          previous = rows.first;
           if (previous['entry_type'] != type) {
             throw ApiError(400, 'Entry type cannot be changed.');
           }
@@ -250,12 +253,12 @@ class ThreadsServer {
         }
         final timestamp = now();
         if (editing) {
-          db.execute(
+          await db.execute(
             'UPDATE contributions SET content = ?, generated_svg = ?, generation_status = ?, updated_at = ? WHERE id = ?',
             [content, svg, status, timestamp, entryId],
           );
         } else {
-          db.execute(
+          await db.execute(
             'INSERT INTO contributions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
               entryId,
