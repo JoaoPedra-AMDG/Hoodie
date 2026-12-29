@@ -22,6 +22,9 @@ class ThreadsApi {
     String? token,
     Map<String, dynamic>? data,
   }) async {
+    if (const bool.fromEnvironment('BACKEND_PENDING')) {
+      throw ApiFailure('The contribution service is not connected yet.', 0);
+    }
     final uri = Uri.parse('$base/api$path');
     final headers = {
       'Content-Type': 'application/json',

@@ -93,6 +93,12 @@ Cloudflare Pages can serve the Flutter web build. The Dart API needs a separate 
 
 **Hosted status** — The API has not been connected to the hosted database or published. The hosted project previously reported a data-access protection warning. Resolve that warning and verify the hosted participant and organizer flows before collecting real contributions.
 
+### GitHub Pages frontend
+
+The `gh-pages` branch contains a Flutter frontend build at [Seven Threads](https://joaopedra-amdg.github.io/Hoodie/). This build reports that the contribution service is unavailable until an API is hosted. GitHub Pages cannot run the Dart server.
+
+Once the API is available, rebuild with `flutter build web --release --no-web-resources-cdn --base-href /Hoodie/ --dart-define=API_BASE=https://YOUR-API-HOST` and publish the contents of `build/web` to `gh-pages`. For a frontend-only status build, use `--dart-define=BACKEND_PENDING=true` in place of `API_BASE`.
+
 ### PostgreSQL test
 
 GitHub Actions checks SQL conversion and timestamp handling. For an end-to-end PostgreSQL test, use a fresh disposable PostgreSQL database with the migrations applied, set `TEST_DATABASE_URL`, then run `dart run test/integration_test.dart` from `server`. The test writes sample contributions and sessions. Do not point it at the hosted project.
