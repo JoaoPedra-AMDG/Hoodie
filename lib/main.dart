@@ -5,8 +5,13 @@ import 'api.dart';
 import 'illustrations.dart';
 import 'platform.dart';
 import 'theme.dart';
+import 'public_threads.dart';
 
-void main() => runApp(const SevenThreads());
+void main() => runApp(
+  const bool.fromEnvironment('SUPABASE_MODE')
+      ? const PublicThreadsApp()
+      : const SevenThreads(),
+);
 
 typedef Json = Map<String, dynamic>;
 
