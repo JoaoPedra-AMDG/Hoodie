@@ -83,27 +83,15 @@ Set the environment values in `.env` before running the command. Serve the appli
 
 For a non-container deployment, build Flutter as above, install the server dependencies, set the environment variables, and run `dart run bin/server.dart` from `server`. Keep the built `build/web` directory alongside `server`, or set `WEB_ROOT`.
 
-## Supabase and Cloudflare Pages
+## GitHub Pages and Supabase
 
-The [Seven Threads Supabase project](https://supabase.com/dashboard/project/gwfawoxshnkisltqldjb) has the initial [schema migration](supabase/migrations/20261228211401_seven_threads_schema.sql). The [session migration](supabase/migrations/20261228214316_session_storage.sql) is included in the repository and has not been applied to the hosted project.
+[Seven Threads](https://joaopedra-amdg.github.io/Hoodie/) uses a Flutter web build on the `gh-pages` branch and the [Supabase project](https://supabase.com/dashboard/project/gwfawoxshnkisltqldjb) for shared contributions. The [public contributions migration](supabase/migrations/20261229114106_public_contributions.sql) has been applied.
 
-The Dart server can use PostgreSQL when `DATABASE_URL` is set. Apply the migrations to the target database in filename order, skipping migrations already applied. Follow the [Supabase migration guide](https://supabase.com/docs/guides/deployment/database-migrations). Set the database connection string and participant and organizer codes in the server environment. No AI API key is required.
+Contributions are publicly readable and writable. Names are self-selected, and the interface hides the selected person's hoodie on the dashboard. The database does not enforce this filter. Anyone can use another person's name or edit entries. Organizer exports are available in the interface.
 
-Cloudflare Pages can serve the Flutter web build. The Dart API needs a separate hosting runtime. Build the frontend with `--dart-define=API_BASE=https://YOUR-API-HOST` and publish `build/web` using [Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/). Alternatively, the Dart server can serve the build on the same origin. See [Flutter web deployment](https://docs.flutter.dev/deployment/web).
+The client accepts `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as build-time Dart defines with `SUPABASE_MODE=true`. A publishable key included in a web build is visible to visitors. Build with `flutter build web --release --no-web-resources-cdn --base-href /Hoodie/` and these defines, then publish `build/web` to `gh-pages`. No AI key is required.
 
-**Hosted status** — The API has not been connected to the hosted database or published. The hosted project previously reported a data-access protection warning. Resolve that warning and verify the hosted participant and organizer flows before collecting real contributions.
-
-### GitHub Pages frontend
-
-The `gh-pages` branch contains a Flutter frontend build at [Seven Threads](https://joaopedra-amdg.github.io/Hoodie/). This build reports that the contribution service is unavailable until an API is hosted. GitHub Pages cannot run the Dart server.
-
-Once the API is available, rebuild with `flutter build web --release --no-web-resources-cdn --base-href /Hoodie/ --dart-define=API_BASE=https://YOUR-API-HOST` and publish the contents of `build/web` to `gh-pages`. For a frontend-only status build, use `--dart-define=BACKEND_PENDING=true` in place of `API_BASE`.
-
-### Direct Supabase client draft
-
-The `codex/supabase-public-draft` branch contains a Flutter client for a shared contributions table. The proposed SQL is in `supabase/drafts/public_contributions.sql` and has **not** been applied. The proposed table would allow public reads and writes, including edits under any participant name. The interface filters the selected person's hoodie, but the database would not enforce that filter. Do not publish this build before the table's exposure has been explicitly approved.
-
-The client accepts `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as build-time Dart defines with `SUPABASE_MODE=true`. A publishable key included in a web build is visible to visitors. The local tests use simulated responses.
+The original Dart server and SQLite workflow remain available for local development. Its [session migration](supabase/migrations/20261228214316_session_storage.sql) has not been applied to the hosted project.
 
 ### PostgreSQL test
 
